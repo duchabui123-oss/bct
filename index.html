@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<!-- Phiên bản 2.23 -->
+<!-- Phiên bản 2.29 -->
 <title>Báo cáo tuần</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -574,7 +574,7 @@ async function boot(){
   teardown();
   S.who=S.user.uid;S.view='system';S.tab='report';S.admTab='users';S.agF={year:''};S.qStatus='done';S.units=[];S.groups=[];S.orgs=[];S.groupsReady=false;S.effKey='';S.wGroup='';S.mGroup='';
   S.mWho=S.user.uid;S.month=new Date(vnNow().getFullYear(),vnNow().getMonth(),1);S.sq='';S.sTypes=new Set();S.sTpls=new Set();S.sTq='';S.sFilt=false;S.sFocus='';S.sOpen=false;S.sAll=false;S.allMine=null;S.sBusy=false;
-  S.ideas=[];S.ideasLoaded=false;S.ideasNoRule=false;S.idF={q:'',year:'',round:'',who:''};S.idWhoInit=false;S.idEdit=null;S.idDraft={leaders:[],members:[]};S.crs=[];S.crLoaded=false;S.crNoRule=false;S.crF={q:'',st:'',mo:'',who:'',flag:''};S.crOpenTl=new Set();S.crLinked={};S.crEdit=null;S.crWhoInit=false;S.crAlertHide=false;S.crView=(()=>{try{const v=localStorage.getItem('bct-crview');if(v==='table'||v==='card')return v}catch(e){}return window.innerWidth>=900?'table':'card'})();
+  S.ideas=[];S.ideasLoaded=false;S.ideasNoRule=false;S.idF={q:'',year:'',round:'',who:''};S.idWhoInit=false;S.idEdit=null;S.idDraft={leaders:[],members:[]};S.crs=[];S.crLoaded=false;S.crNoRule=false;S.crF={q:'',st:'',mo:'',who:'',flag:'',cf:'',ct:'',df:'',dt:''};S.crOpenTl=new Set();S.crLinked={};S.crEdit=null;S.crWhoInit=false;S.crAlertHide=false;S.crView=(()=>{try{const v=localStorage.getItem('bct-crview');if(v==='table'||v==='card')return v}catch(e){}return window.innerWidth>=900?'table':'card'})();
   buildShell();applyModules();
   const isAdmin=S.profile.role==='admin';
   unsubs.push(listen(!isAdmin&&S.profile.org?query(collection(db,'users'),where('org','==',S.profile.org)):collection(db,'users'),snap=>{
@@ -2420,10 +2420,14 @@ function fillTicketList(){
 function crSorted(list){return list.slice().sort((a,b)=>{const x=a.createdDate||'',y=b.createdDate||'';return x<y?-1:x>y?1:((a.ts||0)-(b.ts||0))||String(a.code).localeCompare(String(b.code))})}
 function crFilter(skipFlag){
   const f=S.crF,q=normQ(f.q);
+  /* Khoảng ngày: nếu người dùng chọn ngược (từ > đến) thì tự hiểu là đổi chỗ */
+  const lo=(a,b)=>a&&b?(a<b?a:b):(a||''),hi=(a,b)=>a&&b?(a<b?b:a):(b||'');
   return crSorted(S.crs.filter(c=>{
     if(f.st&&c.status!==f.st)return false;
     if(f.mo&&String(c.createdDate||'').slice(0,7)!==f.mo)return false;
     if(f.who&&c.uid!==f.who)return false;
+    if(f.cf||f.ct){const d=String(c.createdDate||'').slice(0,10);if(!d)return false;if(lo(f.cf,f.ct)&&d<lo(f.cf,f.ct))return false;if(hi(f.cf,f.ct)&&d>hi(f.cf,f.ct))return false}
+    if(f.df||f.dt){const d=String(c.doneDate||'').slice(0,10);if(!d)return false;if(lo(f.df,f.dt)&&d<lo(f.df,f.dt))return false;if(hi(f.df,f.dt)&&d>hi(f.df,f.dt))return false}
     if(!skipFlag){
       if(f.flag==='open'&&!crIsOpen(c))return false;
       if(f.flag==='late'&&!crLate(c))return false;
@@ -2444,6 +2448,7 @@ function renderCrFilters(){
     const ids=new Set(S.users.map(u=>u.uid));ids.add(S.user.uid);S.crs.forEach(c=>ids.add(c.uid));
     const us=[...ids].map(u=>[u,userName(u)+(u===S.user.uid?' (tôi)':'')]).sort((a,b)=>(a[0]===S.user.uid?-1:b[0]===S.user.uid?1:a[1].localeCompare(b[1],'vi')));
     wh.innerHTML='<option value="">Tất cả mọi người</option>'+us.map(x=>'<option value="'+esc(x[0])+'">'+esc(x[1])+'</option>').join('');keep(wh,S.crF.who);wh.closest('label').hidden=!crSeesAll()}
+  [['cr-fcf','cf'],['cr-fct','ct'],['cr-fdf','df'],['cr-fdt','dt']].forEach(x=>{const el=$(x[0]);if(el&&el.value!==(S.crF[x[1]]||''))el.value=S.crF[x[1]]||''});
   const dl=$('cr-unit-dl');if(dl){const u=[...new Set(CR_UNITS.concat(S.crs.map(c=>c.unit).filter(Boolean)))];dl.innerHTML=u.map(x=>'<option value="'+esc(x)+'">').join('')}
 }
 function crTimeline(c){
@@ -2517,6 +2522,7 @@ function renderCrList(){
   const chip=(k,lab,n,cls)=>'<button type="button" class="cr-chip '+(cls||'')+'" data-act="cr-flag" data-f="'+k+'" aria-pressed="'+((f||'all')===k)+'">'+lab+' <b>'+n+'</b></button>';
   if(chips)chips.innerHTML='<span class="cr-vw"><button type="button" class="cr-chip" data-act="cr-view" data-v="table" aria-pressed="'+(S.crView==='table')+'">Dạng bảng (theo mẫu)</button><button type="button" class="cr-chip" data-act="cr-view" data-v="card" aria-pressed="'+(S.crView!=='table')+'">Dạng thẻ</button></span>'+chip('all','Tất cả',cnt.all)+chip('open','Đang xử lý',cnt.open)+chip('late','Quá hạn',cnt.late,cnt.late?'late':'')+chip('soon','Sắp đến hạn (7 ngày)',cnt.soon,cnt.soon?'soon':'')+chip('done','Hoàn thành',cnt.done);
   const list=crFilter(false);
+  {const fc=$('cr-fcount'),fx=$('cr-fx');if(fc)fc.textContent=S.crLoaded?'Đang hiển thị '+list.length+'/'+S.crs.length+' phiếu':'';if(fx){fx.disabled=!S.crLoaded||!list.length;fx.textContent='Xuất Excel theo bộ lọc'+(S.crLoaded&&list.length?' ('+list.length+' phiếu)':'')}}
   if(!S.crLoaded){lst.innerHTML='<p class="muted" style="padding:12px">Đang tải…</p>';return}
   if(!list.length){lst.innerHTML='<p class="muted" style="padding:12px">'+(S.crs.length?'Không có phiếu nào khớp bộ lọc.'+(crSeesAll()&&S.crF.who?' Chọn "Tất cả mọi người" ở ô Xem phiếu của để xem phiếu của người khác.':''):'Chưa có phiếu CR/SR nào. Bấm "Thêm phiếu" để nhập phiếu đầu tiên.')+'</p>';return}
   const g=new Map();list.forEach(c=>{const k=crMonth(c);if(!g.has(k))g.set(k,[]);g.get(k).push(c)});
@@ -2625,9 +2631,12 @@ function crCtx(){
   const parts=[];
   if(S.crF.st)parts.push('Trạng thái: '+crStName(S.crF.st));
   if(S.crF.mo)parts.push(crMonthName(S.crF.mo));
+  const rgT=(a,b)=>!a&&!b?'Tất cả':(a&&b?'Từ '+crFmt(a<b?a:b)+' đến '+crFmt(a<b?b:a):a?'Từ '+crFmt(a):'Đến '+crFmt(b));
+  const rg=(lab,a,b)=>{if(!a&&!b)return;parts.push(lab+' '+rgT(a,b).toLowerCase())};
+  rg('Ngày tạo',S.crF.cf,S.crF.ct);rg('Ngày hoàn thành',S.crF.df,S.crF.dt);
   const fl={open:'Đang xử lý',late:'Quá hạn',soon:'Sắp đến hạn (7 ngày)',done:'Hoàn thành'}[S.crF.flag];if(fl)parts.push(fl);
   if(S.crF.q)parts.push('Từ khóa: '+S.crF.q);
-  return {list:list,who:who,filt:parts.join(' · ')||'Tất cả phiếu',file:'PhieuCRSR_'+pad(t.getDate())+'-'+pad(t.getMonth()+1)+'-'+t.getFullYear()};
+  return {list:list,who:who,rgC:rgT(S.crF.cf,S.crF.ct),rgD:rgT(S.crF.df,S.crF.dt),filt:parts.join(' · ')||'Tất cả phiếu',file:'PhieuCRSR_'+pad(t.getDate())+'-'+pad(t.getMonth()+1)+'-'+t.getFullYear()};
 }
 function crStats(list){
   return {n:list.length,done:list.filter(c=>c.status==='done').length,open:list.filter(crIsOpen).length,late:list.filter(crLate).length,soon:list.filter(crSoon).length};
@@ -2645,11 +2654,12 @@ function buildCrXlsx(x){
     merges.push('A'+rows.length+':'+colL(H.length-1)+rows.length);
     gp[1].forEach((c,i)=>rows.push([i+1,c.title,c.code,crFmt(c.createdDate),crFmt(c.reviewDate),crFmt(c.dueDate),crFmt(c.expDate),c.progress||'',c.unit||'',c.coop||'',crHtkh(c),crFmt(c.doneDate),c.status==='done'?'Đã hoàn thành':'Chưa',crStName(c.status),c.kind||'CR',crSysName(c.system),c.link||'']));
   });
-  const st=crStats(x.list),ov=[['Danh sách phiếu CR/SR'],['Người phụ trách',x.who],['Bộ lọc',x.filt],['Ngày xuất',full(vnNow())],[],['Tổng số phiếu',st.n],['Hoàn thành',st.done],['Đang xử lý',st.open],['Quá hạn',st.late],['Sắp đến hạn (7 ngày)',st.soon],[]];
+  const st=crStats(x.list),ov=[['Danh sách phiếu CR/SR'],['Người phụ trách',x.who],['Bộ lọc',x.filt],['Ngày tạo (lọc)',x.rgC],['Ngày hoàn thành (lọc)',x.rgD],['Ngày xuất',full(vnNow())],[],['Tổng số phiếu',st.n],['Hoàn thành',st.done],['Đang xử lý',st.open],['Quá hạn',st.late],['Sắp đến hạn (7 ngày)',st.soon],[]];
   const heads=[];
   const tbl=(h,data)=>{heads.push(ov.length);ov.push(h);data.forEach(r=>ov.push(r));ov.push([])};
   tbl(['Trạng thái','Số phiếu'],CR_ST.map(s=>[s[1],x.list.filter(c=>(c.status||'new')===s[0]).length]).filter(r=>r[1]));
   tbl(['Tháng tạo','Số phiếu','Đã hoàn thành'],crGroups(x.list).map(gp=>[crMonthName(gp[0]),gp[1].length,gp[1].filter(c=>c.status==='done').length]));
+  {const dm=new Map();x.list.forEach(c=>{const k=String(c.doneDate||'').slice(0,7);if(k)dm.set(k,(dm.get(k)||0)+1)});if(dm.size)tbl(['Tháng hoàn thành','Số phiếu'],[...dm.entries()].sort().reverse().map(e=>[crMonthName(e[0]),e[1]]))}
   const un=new Map();x.list.forEach(c=>{const k=c.unit||'(Chưa ghi)';un.set(k,(un.get(k)||0)+1)});
   tbl(['Đơn vị thực hiện','Số phiếu'],[...un.entries()].sort((a,b)=>b[1]-a[1]));
   return makeXlsx([{name:'Phiếu CR-SR',rows:rows,headRows:[0],freeze:1,merges:merges,widths:[6,46,18,12,12,14,14,44,18,22,18,12,14,16,8,18,36]},
@@ -2709,7 +2719,9 @@ function buildCr(){
   +'<div id="cr-alert"></div><section class="panel"><div class="cr-filters">'
   +f('','Tìm','<input id="cr-fq" type="search" placeholder="Mã phiếu, nội dung, đơn vị…" autocomplete="off">')
   +f('','Trạng thái','<select id="cr-fst"></select>')+f('','Tháng tạo','<select id="cr-fmo"></select>')+f('','Xem phiếu của','<select id="cr-fwho"></select>')
-  +'</div><div id="cr-chips" class="cr-chips"></div><div id="cr-list" class="list"></div></section></section>';
+  +f('','Ngày tạo từ','<input id="cr-fcf" type="date">')+f('','Ngày tạo đến','<input id="cr-fct" type="date">')
+  +f('','Ngày hoàn thành từ','<input id="cr-fdf" type="date">')+f('','Ngày hoàn thành đến','<input id="cr-fdt" type="date">')
+  +'</div><div class="ngrp" style="margin:10px 0"><button type="button" class="btn primary" id="cr-fx" data-act="cr-xlsx" title="Xuất Excel đúng các phiếu đang hiển thị theo bộ lọc">Xuất Excel theo bộ lọc</button><button type="button" class="btn" data-act="cr-fclear">Xóa bộ lọc</button><span class="muted" id="cr-fcount"></span></div><div id="cr-chips" class="cr-chips"></div><div id="cr-list" class="list"></div></section></section>';
 }
 
 /* ===== Sáng kiến (nhân viên tự nhập; chỉ chủ sáng kiến và quản trị xem) ===== */
@@ -3647,7 +3659,7 @@ root.addEventListener('click',async e=>{
         flash('Đã điền sẵn từ việc tuần. Bổ sung ngày, đơn vị, tiến độ rồi bấm Thêm phiếu.',true);return;
       }
       const c=S.crs.find(x=>x.id===b.dataset.id);if(!c)return;
-      S.crF={q:c.code,st:'',mo:'',who:isAdminUser()?c.uid:'',flag:''};S.crWhoInit=true;
+      S.crF={q:c.code,st:'',mo:'',who:isAdminUser()?c.uid:'',flag:'',cf:'',ct:'',df:'',dt:''};S.crWhoInit=true;
       S.expanded.add('cr-'+crMonth(c));S.crOpenTl.add(c.id);
       renderCr();const fq=$('cr-fq');if(fq)fq.value=c.code;
       await crLoadLinked(c);
@@ -3705,6 +3717,7 @@ root.addEventListener('click',async e=>{
       return;
     }
     if(act==='cr-view'){S.crView=b.dataset.v==='card'?'card':'table';try{localStorage.setItem('bct-crview',S.crView)}catch(e){}renderCr();return}
+    if(act==='cr-fclear'){S.crF={q:'',st:'',mo:'',who:crSeesAll()?S.user.uid:'',flag:'',cf:'',ct:'',df:'',dt:''};const fq=$('cr-fq');if(fq)fq.value='';renderCrFilters();renderCrList();return}
     if(act==='cr-flag'){S.crF.flag=b.dataset.f==='all'?'':b.dataset.f;renderCrList();return}
     if(act==='cr-edit'){const c=S.crs.find(x=>x.id===b.dataset.id);if(c&&crCanEdit(c))crOpenForm(c);return}
     if(act==='cr-tl'){const c=S.crs.find(x=>x.id===b.dataset.id);if(!c)return;if(S.crOpenTl.has(c.id)){S.crOpenTl.delete(c.id);renderCrList()}else{S.crOpenTl.add(c.id);await crLoadLinked(c)}return}
@@ -3781,7 +3794,7 @@ root.addEventListener('click',async e=>{
       if(S.tab==='crsum')renderAgg();
       if(S.tab==='ideasum')renderIdeaSum();
       if(S.tab==='subsum')renderSubSum();
-      if(S.tab==='cr'&&prevTab!=='cr'){S.crLinked={};S.crF={q:'',st:'',mo:'',who:crSeesAll()?S.user.uid:'',flag:''};S.crWhoInit=true;const fq=$('cr-fq');if(fq)fq.value='';renderCr()}
+      if(S.tab==='cr'&&prevTab!=='cr'){S.crLinked={};S.crF={q:'',st:'',mo:'',who:crSeesAll()?S.user.uid:'',flag:'',cf:'',ct:'',df:'',dt:''};S.crWhoInit=true;const fq=$('cr-fq');if(fq)fq.value='';renderCr()}
       if(S.tab==='stats'){if(!monthUnsubs.length)subMonth();renderStats()}
       if(S.tab==='ideas'&&prevTab!=='ideas'){S.idF={q:'',year:'',round:'',who:idSeesAll()?S.user.uid:''};S.idWhoInit=true;const fq=$('id-fq');if(fq)fq.value='';idCloseForm();renderIdeas()}
       if(S.tab==='cr')renderCr();
@@ -3971,7 +3984,7 @@ root.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='cr-fq'){S.crF.q
   if(t&&t.id==='id-fq'){S.idF.q=t.value;renderIdeaList()}
   if(t&&t.classList&&t.classList.contains('id-in')){S.idDraft[t.dataset.g][Number(t.dataset.i)][t.dataset.k]=t.value;idShowLint()}
   if(t&&t.closest&&t.closest('#id-form')&&!(t.classList&&t.classList.contains('id-in')))idShowLint()});
-root.addEventListener('change',e=>{const t=e.target;if(!t)return;const m={'cr-fst':'st','cr-fmo':'mo','cr-fwho':'who'}[t.id];if(m){S.crF[m]=t.value;renderCrList()}const m2={'id-fyear':'year','id-fround':'round','id-fwho':'who'}[t.id];if(m2){S.idF[m2]=t.value;renderIdeaList()}});
+root.addEventListener('change',e=>{const t=e.target;if(!t)return;const m={'cr-fst':'st','cr-fmo':'mo','cr-fwho':'who','cr-fcf':'cf','cr-fct':'ct','cr-fdf':'df','cr-fdt':'dt'}[t.id];if(m){S.crF[m]=t.value;renderCrList()}const m2={'id-fyear':'year','id-fround':'round','id-fwho':'who'}[t.id];if(m2){S.idF[m2]=t.value;renderIdeaList()}});
 root.addEventListener('submit',e=>{if(e.target&&e.target.id==='cr-form'){e.preventDefault();crSave()}});
 root.addEventListener('toggle',e=>{if(e.target&&e.target.id==='qf-det')S.qfOpen=e.target.open;if(e.target&&e.target.id==='qf-sdet')S.qfSOpen=e.target.open},true);
 root.addEventListener('change',async e=>{
